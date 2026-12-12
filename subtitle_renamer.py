@@ -253,8 +253,24 @@ class App(tk.Tk):
         ttk.Button(f, text="確定（可多選，全不選＝不配對）", command=ok).pack(side="right")
 
     # ---------- 改名 / 復原 ----------
-    def log_path(self):
-        return os.path.join(self.folder, ".subtitle_rename_log.json")
+    # 復原紀錄集中存在 %LOCALAPPDATA%\SubtitleRenamer\undo.json，不在影片資料夾留下檔案
+    LOG_FILE = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+                            "SubtitleRenamer", "undo.json")
+
+    def load_logs(self):
+        try:
+            with open(self.LOG_FILE, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def save_logs(self, logs):
+        os.makedirs(os.path.dirname(self.LOG_FILE), exist_ok=True)
+        with open(self.LOG_FILE, "w", encoding="utf-8") as f:
+            json.dump(logs, f, ensure_ascii=False, indent=1)
+
+    def folder_key(self):
+        return os.path.normcase(os.path.abspath(self.folder))
 
     def rename(self):
         plan = self.plan()
@@ -290,8 +306,10 @@ class App(tk.Tk):
             except OSError as e:
                 os.rename(t, o)
                 errors.append(f"{os.path.basename(o)}：{e}")
-        with open(self.log_path(), "w", encoding="utf-8") as f:
-            json.dump(done, f, ensure_ascii=False, indent=1)
+        if done:
+            logs = self.load_logs()
+            logs[self.folder_key()] = done
+            self.save_logs(logs)
         msg = f"完成 {len(done)} 個。"
         if errors:
             msg += "\n\n失敗：\n" + "\n".join(errors)
@@ -299,11 +317,11 @@ class App(tk.Tk):
         self.scan()
 
     def undo(self):
-        if not self.folder or not os.path.exists(self.log_path()):
-            messagebox.showinfo("提示", "找不到改名紀錄。")
+        logs = self.load_logs()
+        done = logs.get(self.folder_key()) if self.folder else None
+        if not done:
+            messagebox.showinfo("提示", "這個資料夾沒有改名紀錄。")
             return
-        with open(self.log_path(), encoding="utf-8") as f:
-            done = json.load(f)
         if not messagebox.askyesno("確認", f"要把 {len(done)} 個字幕改回原名嗎？"):
             return
         n_ok = 0
@@ -311,7 +329,8 @@ class App(tk.Tk):
             if os.path.exists(n) and not os.path.exists(o):
                 os.rename(n, o)
                 n_ok += 1
-        os.remove(self.log_path())
+        del logs[self.folder_key()]
+        self.save_logs(logs)
         messagebox.showinfo("結果", f"已復原 {n_ok} 個。")
         self.scan()
 
