@@ -61,6 +61,11 @@ class App(tk.Tk):
         super().__init__()
         self.title("字幕批次改名工具")
         self.geometry("1100x620")
+        base = getattr(__import__("sys"), "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+        try:
+            self.iconbitmap(os.path.join(base, "icon.ico"))
+        except tk.TclError:
+            pass
         self.folder = ""
         self.videos, self.subs = [], []
         self.pairs = {}  # video -> sub 或 None
